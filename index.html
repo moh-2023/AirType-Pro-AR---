@@ -162,6 +162,14 @@
         let drawStrokes = [];
         let currentStroke = null;
         const tiltSlider = document.getElementById('tilt-slider');
+
+        // تخطيط لوحة المفاتيح (إنجليزي وعربي)
+        const keysEN = [
+            ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"],
+            ["A", "S", "D", "F", "G", "H", "J", "K", "L"],
+            ["Z", "X", "C", "V", "B", "N", "M", "⌫"],
+            ["SPACE", "ENTER"]
+        ];
         const keysAR = [
             ["ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج"],
             ["ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط"],
@@ -222,9 +230,21 @@
                 showToast('تم العودة إلى وضع الكيبورد');
             }
         }
+
+        function copyText() {
             outputText.select();
             document.execCommand('copy');
             showToast("تم النسخ! الصقه الآن في Word");
+        }
+
+        function switchCamera() {
+            facingMode = (facingMode === 'environment') ? 'user' : 'environment';
+            const camBtn = document.getElementById('cam-btn');
+            camBtn.innerText = (facingMode === 'environment') ? 'خلفية (موصى به)' : 'أمامية (سيلفي)';
+            smoothX = null;
+            smoothY = null;
+            startCamera();
+            showToast(facingMode === 'environment' ? 'تم التبديل للكاميرا الخلفية' : 'تم التبديل للكاميرا الأمامية');
         }
 
         function clearText() {
@@ -299,7 +319,11 @@
             buttons.forEach(btn => {
                 const radius = 10;
                 ctx.beginPath();
-                ctx.roundRect(btn.x, btn.y, btn.w, btn.h, radius);
+                if (ctx.roundRect) {
+                    ctx.roundRect(btn.x, btn.y, btn.w, btn.h, radius);
+                } else {
+                    ctx.rect(btn.x, btn.y, btn.w, btn.h);
+                }
 
                 if (clickedKey === btn.text) {
                     ctx.fillStyle = `rgba(255, 255, 255, 0.9)`;
@@ -309,6 +333,47 @@
                     ctx.fillStyle = `rgba(15, 23, 42, ${alpha})`;
                 }
                 ctx.fill();
+
+                ctx.strokeStyle = activeKey === btn.text ? '#34d399' : 'rgba(255, 255, 255, 0.35)';
+                ctx.lineWidth = activeKey === btn.text ? 2.5 : 1.5;
+                ctx.stroke();
+
+                ctx.fillStyle = clickedKey === btn.text ? '#0f172a' : '#f8fafc';
+                ctx.font = `bold ${Math.max(12, Math.min(20, btn.w * 0.35))}px Tajawal, Inter, sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                const label = btn.text === 'SPACE' ? 'مسافة (SPACE)' : (btn.text === 'ENTER' ? 'إدخال ↵' : btn.text);
+                ctx.fillText(label, btn.x + btn.w / 2, btn.y + btn.h / 2);
+            });
+        }
+
+        // --- 5. معالجة إطارات الكاميرا وتتبع اليد ---
+        function onResults(results) {
+            if (!videoElement.videoWidth || !videoElement.videoHeight) return;
+
+            canvasElement.width = videoElement.videoWidth;
+            canvasElement.height = videoElement.videoHeight;
+            const w = canvasElement.width;
+            const h = canvasElement.height;
+            const isMirror = (facingMode === 'user');
+
+            canvasCtx.save();
+            if (isMirror) {
+                canvasCtx.translate(w, 0);
+                canvasCtx.scale(-1, 1);
+            }
+            canvasCtx.drawImage(results.image, 0, 0, w, h);
+            canvasCtx.restore();
+
+            const buttons = getButtons(w, h);
+            const threshold = parseInt(pinchSlider.value);
+            let hoveredKey = null;
+            let clickedKey = null;
+
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                statusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span><span>تم رصد اليد - قرّب السبابة من الإبهام</span>`;
+                const lm = results.multiHandLandmarks[0];
+
                 // إحداثيات السبابة (8) والإبهام (4) مع مرشح التنعيم (Smoothing)
                 const rawIx = (isMirror ? (1 - lm[8].x) : lm[8].x) * w;
                 const rawIy = lm[8].y * h;
