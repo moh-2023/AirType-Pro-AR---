@@ -65,6 +65,9 @@
                 <span class="text-sm font-bold tracking-wide text-sky-400">AirType Pro <span class="text-[10px] bg-sky-500/20 text-sky-300 px-1.5 py-0.5 rounded-full border border-sky-400/30">AR</span></span>
             </div>
             <div class="flex items-center gap-1.5">
+                <button onclick="toggleMode()" id="mode-btn" class="px-2.5 py-1 text-xs font-bold bg-indigo-600/80 hover:bg-indigo-500 border border-indigo-400/50 rounded-lg text-white transition">
+                    وضع القلم
+                </button>
                 <button onclick="toggleLanguage()" id="lang-btn" class="px-2.5 py-1 text-xs font-bold bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-lg text-sky-300 transition">
                     EN / عربي
                 </button>
@@ -95,6 +98,11 @@
 
         <!-- لوحة الإعدادات القابلة للطي -->
         <div id="settings-panel" class="hidden pt-2 border-t border-slate-700/60 flex flex-col gap-2 text-xs text-slate-300">
+            <div class="flex items-center justify-between gap-3">
+                <span class="whitespace-nowrap">ميلان الكيبورد (3D):</span>
+                <input type="range" id="tilt-slider" min="0" max="35" value="18" class="w-full">
+                <span id="tilt-val" class="w-8 text-center text-sky-400 font-bold">18%</span>
+            </div>
             <div class="flex items-center justify-between gap-3">
                 <span class="whitespace-nowrap">حساسية القرصة (المسافة):</span>
                 <input type="range" id="pinch-threshold" min="20" max="80" value="42" class="w-full">
@@ -140,20 +148,20 @@
         const opacitySlider = document.getElementById('opacity-slider');
 
         let currentLang = 'en'; // 'en' أو 'ar'
+        let currentMode = 'keyboard'; // 'keyboard' أو 'draw'
         let facingMode = 'environment'; // الكاميرا الخلفية افتراضياً
         let lastClickTime = 0;
-        const clickDelay = 500; // تأخير لمنع التكرار السريع (مللي ثانية)
+        const clickDelay = 400; // أسرع للاستجابة الفورية
         let activeCameraInstance = null;
 
-        // تخطيط لوحة المفاتيح الإنجليزية
-        const keysEN = [
-            ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"],
-            ["A", "S", "D", "F", "G", "H", "J", "K", "L"],
-            ["Z", "X", "C", "V", "B", "N", "M", "⌫"],
-            ["SPACE", "ENTER"]
-        ];
+        // متغيرات تنعيم الحركة (EMA Smoothing) لتقليل الاهتزاز
+        let smoothX = null, smoothY = null;
+        const smoothFactor = 0.55;
 
-        // تخطيط لوحة المفاتيح العربية
+        // نقاط الرسم في الهواء (Air Pen)
+        let drawStrokes = [];
+        let currentStroke = null;
+        const tiltSlider = document.getElementById('tilt-slider');
         const keysAR = [
             ["ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج"],
             ["ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط"],
@@ -201,19 +209,33 @@
             showToast(currentLang === 'ar' ? 'تم التحويل إلى العربية' : 'Switched to English');
         }
 
-        function copyText() {
-            if (!outputText.value) {
-                showToast("النص فارغ!");
-                return;
+        function toggleMode() {
+            currentMode = (currentMode === 'keyboard') ? 'draw' : 'keyboard';
+            const btn = document.getElementById('mode-btn');
+            if (currentMode === 'draw') {
+                btn.innerText = 'وضع الكيبورد';
+                btn.classList.replace('bg-indigo-600/80', 'bg-amber-600/80');
+                showToast('وضع القلم الهوائي: قرّب السبابة من الإبهام للرسم');
+            } else {
+                btn.innerText = 'وضع القلم';
+                btn.classList.replace('bg-amber-600/80', 'bg-indigo-600/80');
+                showToast('تم العودة إلى وضع الكيبورد');
             }
+        }
             outputText.select();
             document.execCommand('copy');
             showToast("تم النسخ! الصقه الآن في Word");
         }
 
         function clearText() {
-            outputText.value = "";
-            showToast("تم مسح النص");
+            if (currentMode === 'draw') {
+                drawStrokes = [];
+                currentStroke = null;
+                showToast("تم مسح الرسم الهوائي");
+            } else {
+                outputText.value = "";
+                showToast("تم مسح النص");
+            }
         }
 
         function downloadDoc() {
@@ -237,25 +259,27 @@
         opacitySlider.addEventListener('input', (e) => {
             document.getElementById('opacity-val').innerText = e.target.value + '%';
         });
-
-        function switchCamera() {
-            facingMode = (facingMode === 'environment') ? 'user' : 'environment';
-            document.getElementById('cam-btn').innerText = (facingMode === 'environment') ? 'خلفية (موصى به)' : 'أمامية (مرآة)';
-            startCamera();
-        }
-
-        // --- 4. حساب ورسم لوحة المفاتيح ---
+        tiltSlider.addEventListener('input', (e) => {
+            document.getElementById('tilt-val').innerText = e.target.value + '%';
+        });
+        // --- 4. حساب ورسم لوحة المفاتيح بمنظور ثلاثي الأبعاد (3D Desk Perspective) ---
         function getButtons(width, height) {
             const keys = (currentLang === 'ar') ? keysAR : keysEN;
             let buttons = [];
             const rows = keys.length;
-            const startY = height * 0.42; // تغطي النصف السفلي لتكون مثالية على الطاولة
-            const rowHeight = (height * 0.52) / rows;
+            const startY = height * 0.42;
+            const totalHeight = height * 0.52;
+            const rowHeight = totalHeight / rows;
+            const tilt = parseInt(tiltSlider.value) / 100; // نسبة الميلان لإعطاء إيحاء الطاولة
 
             keys.forEach((row, rIndex) => {
                 const cols = row.length;
-                const keyWidth = (width * 0.94) / cols;
-                const startX = width * 0.03;
+                // حساب نسبة التضييق للصفوف العلوية (الأبعد عن الكاميرا) لتبدو على الأرض
+                const progress = rIndex / Math.max(1, rows - 1);
+                const rowScale = 1 - tilt * (1 - progress);
+                const rowWidth = width * 0.94 * rowScale;
+                const startX = (width - rowWidth) / 2;
+                const keyWidth = rowWidth / cols;
 
                 row.forEach((key, cIndex) => {
                     buttons.push({
@@ -285,51 +309,18 @@
                     ctx.fillStyle = `rgba(15, 23, 42, ${alpha})`;
                 }
                 ctx.fill();
-
-                ctx.strokeStyle = (activeKey === btn.text) ? "#34d399" : "rgba(148, 163, 184, 0.5)";
-                ctx.lineWidth = (activeKey === btn.text) ? 2.5 : 1.5;
-                ctx.stroke();
-
-                ctx.fillStyle = (clickedKey === btn.text) ? "#0f172a" : "#f8fafc";
-                const fontSize = btn.text.length > 2 ? Math.max(12, btn.w * 0.14) : Math.max(14, btn.w * 0.36);
-                ctx.font = `bold ${fontSize}px Tajawal, Inter, sans-serif`;
-                ctx.textAlign = "center";
-                ctx.textBaseline = "middle";
-                ctx.fillText(btn.text === "SPACE" ? "مسافة" : (btn.text === "ENTER" ? "إدخال ↵" : btn.text), btn.x + btn.w / 2, btn.y + btn.h / 2);
-            });
-        }
-
-        // --- 5. معالجة إطار الكاميرا وتتبع اليد ---
-        function onResults(results) {
-            if (!videoElement.videoWidth) return;
-
-            canvasElement.width = videoElement.videoWidth;
-            canvasElement.height = videoElement.videoHeight;
-            const w = canvasElement.width;
-            const h = canvasElement.height;
-
-            const isMirror = (facingMode === 'user');
-
-            canvasCtx.save();
-            if (isMirror) {
-                canvasCtx.translate(w, 0);
-                canvasCtx.scale(-1, 1);
-            }
-            canvasCtx.drawImage(results.image, 0, 0, w, h);
-            canvasCtx.restore();
-
-            const buttons = getButtons(w, h);
-            let hoveredKey = null;
-            let clickedKey = null;
-            const threshold = parseInt(pinchSlider.value);
-
-            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
-                statusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span><span>اليد مرصودة — قرّب السبابة من الإبهام</span>`;
-                const lm = results.multiHandLandmarks[0];
-
-                // إحداثيات السبابة (8) والإبهام (4)
-                const ix = (isMirror ? (1 - lm[8].x) : lm[8].x) * w;
-                const iy = lm[8].y * h;
+                // إحداثيات السبابة (8) والإبهام (4) مع مرشح التنعيم (Smoothing)
+                const rawIx = (isMirror ? (1 - lm[8].x) : lm[8].x) * w;
+                const rawIy = lm[8].y * h;
+                if (smoothX === null) {
+                    smoothX = rawIx;
+                    smoothY = rawIy;
+                } else {
+                    smoothX = smoothX + (rawIx - smoothX) * smoothFactor;
+                    smoothY = smoothY + (rawIy - smoothY) * smoothFactor;
+                }
+                const ix = smoothX;
+                const iy = smoothY;
                 const tx = (isMirror ? (1 - lm[4].x) : lm[4].x) * w;
                 const ty = lm[4].y * h;
 
@@ -356,31 +347,64 @@
                 canvasCtx.lineWidth = 2;
                 canvasCtx.stroke();
 
-                // فحص التصادم مع الأزرار
-                buttons.forEach(btn => {
-                    if (ix > btn.x && ix < btn.x + btn.w && iy > btn.y && iy < btn.y + btn.h) {
-                        hoveredKey = btn.text;
-                        const now = Date.now();
-                        if (distance < threshold && (now - lastClickTime > clickDelay)) {
-                            lastClickTime = now;
-                            clickedKey = btn.text;
-                            playKeyClickSound();
-
-                            if (btn.text === "SPACE") outputText.value += " ";
-                            else if (btn.text === "ENTER") outputText.value += "\n";
-                            else if (btn.text === "⌫") outputText.value = outputText.value.slice(0, -1);
-                            else outputText.value += btn.text;
-
-                            // تمرير صندوق النص للأسفل تلقائياً
-                            outputText.scrollTop = outputText.scrollHeight;
+                if (currentMode === 'draw') {
+                    // وضع الرسم / الكتابة بالخط اليدوي في الهواء
+                    if (distance < threshold) {
+                        if (!currentStroke) {
+                            currentStroke = [];
+                            drawStrokes.push(currentStroke);
                         }
+                        currentStroke.push({ x: ix, y: iy });
+                    } else {
+                        currentStroke = null;
                     }
-                });
+                } else {
+                    // فحص التصادم مع الأزرار
+                    buttons.forEach(btn => {
+                        if (ix > btn.x && ix < btn.x + btn.w && iy > btn.y && iy < btn.y + btn.h) {
+                            hoveredKey = btn.text;
+                            const now = Date.now();
+                            if (distance < threshold && (now - lastClickTime > clickDelay)) {
+                                lastClickTime = now;
+                                clickedKey = btn.text;
+                                playKeyClickSound();
+
+                                if (btn.text === "SPACE") outputText.value += " ";
+                                else if (btn.text === "ENTER") outputText.value += "\n";
+                                else if (btn.text === "⌫") outputText.value = outputText.value.slice(0, -1);
+                                else outputText.value += btn.text;
+
+                                // تمرير صندوق النص للأسفل تلقائياً
+                                outputText.scrollTop = outputText.scrollHeight;
+                            }
+                        }
+                    });
+                }
             } else {
+                smoothX = null;
+                smoothY = null;
+                currentStroke = null;
                 statusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400"></span><span>ضع يدك تحت الكاميرا على الطاولة</span>`;
             }
 
-            drawKeyboard(canvasCtx, buttons, hoveredKey, clickedKey);
+            if (currentMode === 'draw') {
+                // رسم الخطوط الهوائية المتوهجة
+                canvasCtx.strokeStyle = "#38bdf8";
+                canvasCtx.lineWidth = 5;
+                canvasCtx.lineCap = "round";
+                canvasCtx.lineJoin = "round";
+                drawStrokes.forEach(stroke => {
+                    if (stroke.length < 2) return;
+                    canvasCtx.beginPath();
+                    canvasCtx.moveTo(stroke[0].x, stroke[0].y);
+                    for (let i = 1; i < stroke.length; i++) {
+                        canvasCtx.lineTo(stroke[i].x, stroke[i].y);
+                    }
+                    canvasCtx.stroke();
+                });
+            } else {
+                drawKeyboard(canvasCtx, buttons, hoveredKey, clickedKey);
+            }
         }
 
         // --- 6. تشغيل MediaPipe و الكاميرا ---
@@ -389,9 +413,9 @@
         });
         hands.setOptions({
             maxNumHands: 1,
-            modelComplexity: 1,
-            minDetectionConfidence: 0.65,
-            minTrackingConfidence: 0.65
+            modelComplexity: 0, // سرعة استجابة فائقة للهواتف
+            minDetectionConfidence: 0.6,
+            minTrackingConfidence: 0.6
         });
         hands.onResults(onResults);
 
