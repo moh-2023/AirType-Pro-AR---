@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>AirType Pro AR - كيبورد الواقع المعزز</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- خط Inter و Tajawal للعربية -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
+    
+    <!-- مكتبات MediaPipe للرؤية الحاسوبية وتتبع اليد -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+    <style>
+        body {
+            font-family: 'Tajawal', 'Inter', sans-serif;
+            background-color: #020617;
+            color: #f8fafc;
+            overflow: hidden;
+            touch-action: none;
+            user-select: none;
+        }
+        /* تأثيرات الزجاج والعمق */
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.78);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+        }
+        /* تنسيق شريط التمرير */
+        input[type="range"] {
+            accent-color: #38bdf8;
+        }
+        video {
+            display: none;
+        }
+        canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        /* إشعار مخصص بديل عن alert */
+        #toast {
+            transition: opacity 0.3s ease, transform 0.3s ease;
+        }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col">
+
+    <!-- 1. الشريط العلوي (المحرر وأدوات التحكم) -->
+    <header class="glass-panel z-30 p-3 flex flex-col gap-2 shadow-2xl">
+        <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+                <div class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" id="status-dot"></div>
+                <span class="text-sm font-bold tracking-wide text-sky-400">AirType Pro <span class="text-[10px] bg-sky-500/20 text-sky-300 px-1.5 py-0.5 rounded-full border border-sky-400/30">AR</span></span>
+            </div>
+            <div class="flex items-center gap-1.5">
+                <button onclick="toggleLanguage()" id="lang-btn" class="px-2.5 py-1 text-xs font-bold bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-lg text-sky-300 transition">
+                    EN / عربي
+                </button>
+                <button onclick="toggleSettings()" class="p-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-lg text-slate-300 transition" title="إعدادات المعايرة">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- صندوق النص (المحرر المصغر) -->
+        <textarea id="output-text" placeholder="النص الذي تكتبه في الهواء سيظهر هنا..." class="w-full h-16 bg-slate-900/90 text-white border border-slate-700 focus:border-sky-500 rounded-xl p-2.5 text-base resize-none outline-none shadow-inner"></textarea>
+
+        <!-- أزرار الإجراءات السريعة -->
+        <div class="grid grid-cols-3 gap-2">
+            <button onclick="copyText()" class="py-1.5 px-2 bg-sky-600 hover:bg-sky-500 active:scale-95 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition shadow">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
+                نسخ للـ Word
+            </button>
+            <button onclick="downloadDoc()" class="py-1.5 px-2 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition shadow">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                حفظ Word
+            </button>
+            <button onclick="clearText()" class="py-1.5 px-2 bg-rose-600/80 hover:bg-rose-500 active:scale-95 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition shadow">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                مسح
+            </button>
+        </div>
+
+        <!-- لوحة الإعدادات القابلة للطي -->
+        <div id="settings-panel" class="hidden pt-2 border-t border-slate-700/60 flex flex-col gap-2 text-xs text-slate-300">
+            <div class="flex items-center justify-between gap-3">
+                <span class="whitespace-nowrap">حساسية القرصة (المسافة):</span>
+                <input type="range" id="pinch-threshold" min="20" max="80" value="42" class="w-full">
+                <span id="pinch-val" class="w-6 text-center text-sky-400 font-bold">42</span>
+            </div>
+            <div class="flex items-center justify-between gap-3">
+                <span class="whitespace-nowrap">شفافية الكيبورد:</span>
+                <input type="range" id="opacity-slider" min="20" max="90" value="55" class="w-full">
+                <span id="opacity-val" class="w-8 text-center text-sky-400 font-bold">55%</span>
+            </div>
+            <div class="flex items-center justify-between gap-3">
+                <span class="whitespace-nowrap">وضع الكاميرا:</span>
+                <button onclick="switchCamera()" id="cam-btn" class="px-3 py-1 bg-slate-700 hover:bg-slate-600 rounded-md text-white font-bold">خلفية (موصى به)</button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 2. منطقة الكاميرا والواقع المعزز (AR Canvas) -->
+    <main class="relative flex-1 w-full overflow-hidden bg-black">
+        <video id="video" playsinline></video>
+        <canvas id="canvas"></canvas>
+
+        <!-- شريط الحالة العائم -->
+        <div id="status-badge" class="absolute top-3 right-3 z-20 bg-slate-900/75 backdrop-blur-md border border-white/10 text-slate-200 px-3 py-1.5 rounded-full text-xs font-medium flex items-center gap-2 shadow-lg">
+            <span>جاري تشغيل الكاميرا الخلفية...</span>
+        </div>
+
+        <!-- إشعار (Toast) -->
+        <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-sky-600 text-white px-5 py-2.5 rounded-full text-sm font-bold shadow-2xl opacity-0 pointer-events-none translate-y-4">
+            تم النسخ بنجاح!
+        </div>
+    </main>
+
+    <script>
+        // --- 1. تهيئة العناصر والمتغيرات ---
+        const videoElement = document.getElementById('video');
+        const canvasElement = document.getElementById('canvas');
+        const canvasCtx = canvasElement.getContext('2d');
+        const outputText = document.getElementById('output-text');
+        const statusBadge = document.getElementById('status-badge');
+        const settingsPanel = document.getElementById('settings-panel');
+        const pinchSlider = document.getElementById('pinch-threshold');
+        const opacitySlider = document.getElementById('opacity-slider');
+
+        let currentLang = 'en'; // 'en' أو 'ar'
+        let facingMode = 'environment'; // الكاميرا الخلفية افتراضياً
+        let lastClickTime = 0;
+        const clickDelay = 500; // تأخير لمنع التكرار السريع (مللي ثانية)
+        let activeCameraInstance = null;
+
+        // تخطيط لوحة المفاتيح الإنجليزية
+        const keysEN = [
+            ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"],
+            ["A", "S", "D", "F", "G", "H", "J", "K", "L"],
+            ["Z", "X", "C", "V", "B", "N", "M", "⌫"],
+            ["SPACE", "ENTER"]
+        ];
+
+        // تخطيط لوحة المفاتيح العربية
+        const keysAR = [
+            ["ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج"],
+            ["ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط"],
+            ["ئ", "ء", "ؤ", "ر", "لا", "ى", "ة", "و", "ز", "ظ", "⌫"],
+            ["SPACE", "ENTER"]
+        ];
+
+        // --- 2. محرك الصوت الميكانيكي (Web Audio API) ---
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playKeyClickSound() {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(600, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(120, audioCtx.currentTime + 0.04);
+            gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.04);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.05);
+
+            // اهتزاز خفيف للهاتف إن كان مدعوماً
+            if (navigator.vibrate) navigator.vibrate(25);
+        }
+
+        // --- 3. وظائف الواجهة والأزرار ---
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.innerText = msg;
+            toast.classList.remove('opacity-0', 'translate-y-4');
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-4');
+            }, 2200);
+        }
+
+        function toggleSettings() {
+            settingsPanel.classList.toggle('hidden');
+        }
+
+        function toggleLanguage() {
+            currentLang = (currentLang === 'en') ? 'ar' : 'en';
+            outputText.dir = (currentLang === 'ar') ? 'rtl' : 'ltr';
+            showToast(currentLang === 'ar' ? 'تم التحويل إلى العربية' : 'Switched to English');
+        }
+
+        function copyText() {
+            if (!outputText.value) {
+                showToast("النص فارغ!");
+                return;
+            }
+            outputText.select();
+            document.execCommand('copy');
+            showToast("تم النسخ! الصقه الآن في Word");
+        }
+
+        function clearText() {
+            outputText.value = "";
+            showToast("تم مسح النص");
+        }
+
+        function downloadDoc() {
+            if (!outputText.value) {
+                showToast("اكتب شيئاً أولاً لحفظه");
+                return;
+            }
+            const blob = new Blob([outputText.value], { type: 'application/msword;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `AirType_${new Date().toISOString().slice(0,10)}.doc`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast("جاري حفظ ملف Word...");
+        }
+
+        pinchSlider.addEventListener('input', (e) => {
+            document.getElementById('pinch-val').innerText = e.target.value;
+        });
+        opacitySlider.addEventListener('input', (e) => {
+            document.getElementById('opacity-val').innerText = e.target.value + '%';
+        });
+
+        function switchCamera() {
+            facingMode = (facingMode === 'environment') ? 'user' : 'environment';
+            document.getElementById('cam-btn').innerText = (facingMode === 'environment') ? 'خلفية (موصى به)' : 'أمامية (مرآة)';
+            startCamera();
+        }
+
+        // --- 4. حساب ورسم لوحة المفاتيح ---
+        function getButtons(width, height) {
+            const keys = (currentLang === 'ar') ? keysAR : keysEN;
+            let buttons = [];
+            const rows = keys.length;
+            const startY = height * 0.42; // تغطي النصف السفلي لتكون مثالية على الطاولة
+            const rowHeight = (height * 0.52) / rows;
+
+            keys.forEach((row, rIndex) => {
+                const cols = row.length;
+                const keyWidth = (width * 0.94) / cols;
+                const startX = width * 0.03;
+
+                row.forEach((key, cIndex) => {
+                    buttons.push({
+                        text: key,
+                        x: startX + cIndex * keyWidth + 2,
+                        y: startY + rIndex * rowHeight + 2,
+                        w: keyWidth - 4,
+                        h: rowHeight - 6
+                    });
+                });
+            });
+            return buttons;
+        }
+
+        function drawKeyboard(ctx, buttons, activeKey, clickedKey) {
+            const alpha = parseInt(opacitySlider.value) / 100;
+            buttons.forEach(btn => {
+                const radius = 10;
+                ctx.beginPath();
+                ctx.roundRect(btn.x, btn.y, btn.w, btn.h, radius);
+
+                if (clickedKey === btn.text) {
+                    ctx.fillStyle = `rgba(255, 255, 255, 0.9)`;
+                } else if (activeKey === btn.text) {
+                    ctx.fillStyle = `rgba(16, 185, 129, ${Math.min(0.9, alpha + 0.25)})`;
+                } else {
+                    ctx.fillStyle = `rgba(15, 23, 42, ${alpha})`;
+                }
+                ctx.fill();
+
+                ctx.strokeStyle = (activeKey === btn.text) ? "#34d399" : "rgba(148, 163, 184, 0.5)";
+                ctx.lineWidth = (activeKey === btn.text) ? 2.5 : 1.5;
+                ctx.stroke();
+
+                ctx.fillStyle = (clickedKey === btn.text) ? "#0f172a" : "#f8fafc";
+                const fontSize = btn.text.length > 2 ? Math.max(12, btn.w * 0.14) : Math.max(14, btn.w * 0.36);
+                ctx.font = `bold ${fontSize}px Tajawal, Inter, sans-serif`;
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                ctx.fillText(btn.text === "SPACE" ? "مسافة" : (btn.text === "ENTER" ? "إدخال ↵" : btn.text), btn.x + btn.w / 2, btn.y + btn.h / 2);
+            });
+        }
+
+        // --- 5. معالجة إطار الكاميرا وتتبع اليد ---
+        function onResults(results) {
+            if (!videoElement.videoWidth) return;
+
+            canvasElement.width = videoElement.videoWidth;
+            canvasElement.height = videoElement.videoHeight;
+            const w = canvasElement.width;
+            const h = canvasElement.height;
+
+            const isMirror = (facingMode === 'user');
+
+            canvasCtx.save();
+            if (isMirror) {
+                canvasCtx.translate(w, 0);
+                canvasCtx.scale(-1, 1);
+            }
+            canvasCtx.drawImage(results.image, 0, 0, w, h);
+            canvasCtx.restore();
+
+            const buttons = getButtons(w, h);
+            let hoveredKey = null;
+            let clickedKey = null;
+            const threshold = parseInt(pinchSlider.value);
+
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                statusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span><span>اليد مرصودة — قرّب السبابة من الإبهام</span>`;
+                const lm = results.multiHandLandmarks[0];
+
+                // إحداثيات السبابة (8) والإبهام (4)
+                const ix = (isMirror ? (1 - lm[8].x) : lm[8].x) * w;
+                const iy = lm[8].y * h;
+                const tx = (isMirror ? (1 - lm[4].x) : lm[4].x) * w;
+                const ty = lm[4].y * h;
+
+                // رسم خط خفيف بين السبابة والإبهام
+                const distance = Math.hypot(tx - ix, ty - iy);
+                const pinchRatio = Math.max(0, Math.min(1, 1 - (distance - threshold) / 80));
+
+                canvasCtx.beginPath();
+                canvasCtx.moveTo(ix, iy);
+                canvasCtx.lineTo(tx, ty);
+                canvasCtx.strokeStyle = distance < threshold ? "#34d399" : "rgba(56, 189, 248, 0.7)";
+                canvasCtx.lineWidth = 2 + pinchRatio * 3;
+                canvasCtx.stroke();
+
+                // رسم مؤشر السبابة مع حلقة التقدم
+                canvasCtx.beginPath();
+                canvasCtx.arc(ix, iy, 12, 0, 2 * Math.PI);
+                canvasCtx.fillStyle = distance < threshold ? "#10b981" : "#38bdf8";
+                canvasCtx.fill();
+
+                canvasCtx.beginPath();
+                canvasCtx.arc(ix, iy, 22 - (pinchRatio * 8), 0, 2 * Math.PI);
+                canvasCtx.strokeStyle = "rgba(255, 255, 255, 0.8)";
+                canvasCtx.lineWidth = 2;
+                canvasCtx.stroke();
+
+                // فحص التصادم مع الأزرار
+                buttons.forEach(btn => {
+                    if (ix > btn.x && ix < btn.x + btn.w && iy > btn.y && iy < btn.y + btn.h) {
+                        hoveredKey = btn.text;
+                        const now = Date.now();
+                        if (distance < threshold && (now - lastClickTime > clickDelay)) {
+                            lastClickTime = now;
+                            clickedKey = btn.text;
+                            playKeyClickSound();
+
+                            if (btn.text === "SPACE") outputText.value += " ";
+                            else if (btn.text === "ENTER") outputText.value += "\n";
+                            else if (btn.text === "⌫") outputText.value = outputText.value.slice(0, -1);
+                            else outputText.value += btn.text;
+
+                            // تمرير صندوق النص للأسفل تلقائياً
+                            outputText.scrollTop = outputText.scrollHeight;
+                        }
+                    }
+                });
+            } else {
+                statusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400"></span><span>ضع يدك تحت الكاميرا على الطاولة</span>`;
+            }
+
+            drawKeyboard(canvasCtx, buttons, hoveredKey, clickedKey);
+        }
+
+        // --- 6. تشغيل MediaPipe و الكاميرا ---
+        const hands = new Hands({
+            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+        });
+        hands.setOptions({
+            maxNumHands: 1,
+            modelComplexity: 1,
+            minDetectionConfidence: 0.65,
+            minTrackingConfidence: 0.65
+        });
+        hands.onResults(onResults);
+
+        function startCamera() {
+            if (activeCameraInstance) {
+                try { activeCameraInstance.stop(); } catch (e) {}
+            }
+            activeCameraInstance = new Camera(videoElement, {
+                onFrame: async () => {
+                    await hands.send({ image: videoElement });
+                },
+                facingMode: facingMode,
+                width: 640,
+                height: 480
+            });
+            activeCameraInstance.start().catch(() => {
+                statusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-500"></span><span>يرجى السماح بصلاحية الكاميرا</span>`;
+            });
+        }
+
+        window.onload = function () {
+            startCamera();
+        };
+    </script>
+</body>
+</html>
