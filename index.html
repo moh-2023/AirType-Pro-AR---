@@ -178,8 +178,11 @@
         ];
 
         // --- 2. محرك الصوت الميكانيكي (Web Audio API) ---
-        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        let audioCtx = null;
         function playKeyClickSound() {
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContextClass) return;
+            if (!audioCtx) audioCtx = new AudioContextClass();
             if (audioCtx.state === 'suspended') audioCtx.resume();
             const osc = audioCtx.createOscillator();
             const gain = audioCtx.createGain();
@@ -473,21 +476,31 @@
         }
 
         // --- 6. تشغيل MediaPipe و الكاميرا ---
-        const hands = new Hands({
-            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
-        });
-        hands.setOptions({
-            maxNumHands: 1,
-            modelComplexity: 0, // سرعة استجابة فائقة للهواتف
-            minDetectionConfidence: 0.6,
-            minTrackingConfidence: 0.6
-        });
-        hands.onResults(onResults);
+        let hands = null;
 
         function startCamera() {
-            if (activeCameraInstance) {
-                try { activeCameraInstance.stop(); } catch (e) {}
+            if (typeof Hands === 'undefined' || typeof Camera === 'undefined') {
+                statusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-500"></span><span>تعذر تحميل مكتبات الكاميرا؛ تحقق من اتصال الإنترنت ثم أعد تحميل الصفحة</span>`;
+                return;
             }
+
+            if (activeCameraInstance) {
+                activeCameraInstance.stop();
+                activeCameraInstance = null;
+            }
+            if (!hands) {
+                hands = new Hands({
+                    locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+                });
+                hands.setOptions({
+                    maxNumHands: 1,
+                    modelComplexity: 0,
+                    minDetectionConfidence: 0.6,
+                    minTrackingConfidence: 0.6
+                });
+                hands.onResults(onResults);
+            }
+
             activeCameraInstance = new Camera(videoElement, {
                 onFrame: async () => {
                     await hands.send({ image: videoElement });
@@ -496,8 +509,14 @@
                 width: 640,
                 height: 480
             });
-            activeCameraInstance.start().catch(() => {
-                statusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-500"></span><span>يرجى السماح بصلاحية الكاميرا</span>`;
+            activeCameraInstance.start().catch((error) => {
+                activeCameraInstance = null;
+                const message = error.name === 'NotAllowedError'
+                    ? 'يرجى السماح بصلاحية الكاميرا من إعدادات المتصفح'
+                    : error.name === 'NotFoundError'
+                        ? 'لم يتم العثور على كاميرا متاحة'
+                        : 'تعذر تشغيل الكاميرا؛ تأكد من صلاحيتها واستخدام اتصال آمن (HTTPS)';
+                statusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-500"></span><span>${message}</span>`;
             });
         }
 
