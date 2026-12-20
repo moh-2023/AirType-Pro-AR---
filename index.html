@@ -6,15 +6,15 @@
     <meta name="theme-color" content="#0f172a">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <title>AirType Pro AR - كيبورد الواقع المعزز</title>
+    <title>AirType Pro 3.0 - محطة الكتابة الهجينة بالواقع المعزز</title>
     
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     
-    <!-- خط Inter و Tajawal للعربية -->
+    <!-- خطوط عربية وإنجليزية عصرية -->
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
     
-    <!-- مكتبات MediaPipe للرؤية الحاسوبية وتتبع اليد -->
+    <!-- مكتبات MediaPipe للرؤية الحاسوبية -->
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
 
@@ -27,14 +27,12 @@
             touch-action: none;
             user-select: none;
         }
-        /* تأثيرات الزجاج والعمق */
         .glass-panel {
-            background: rgba(15, 23, 42, 0.78);
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
             border-bottom: 1px solid rgba(255, 255, 255, 0.12);
         }
-        /* تنسيق شريط التمرير */
         input[type="range"] {
             accent-color: #38bdf8;
         }
@@ -49,7 +47,6 @@
             height: 100%;
             object-fit: cover;
         }
-        /* إشعار مخصص بديل عن alert */
         #toast {
             transition: opacity 0.3s ease, transform 0.3s ease;
         }
@@ -57,14 +54,22 @@
 </head>
 <body class="h-screen w-screen flex flex-col">
 
-    <!-- 1. الشريط العلوي (المحرر وأدوات التحكم) -->
+    <!-- 1. الشريط العلوي (المحرر الذكي وأدوات التحكم الهجينة) -->
     <header class="glass-panel z-30 p-3 flex flex-col gap-2 shadow-2xl">
         <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2">
                 <div class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" id="status-dot"></div>
-                <span class="text-sm font-bold tracking-wide text-sky-400">AirType Pro <span class="text-[10px] bg-sky-500/20 text-sky-300 px-1.5 py-0.5 rounded-full border border-sky-400/30">AR</span></span>
+                <span class="text-sm font-bold tracking-wide text-sky-400">AirType Pro <span class="text-[10px] bg-emerald-500/20 text-emerald-300 px-1.5 py-0.5 rounded-full border border-emerald-400/30">3.0 Hybrid</span></span>
             </div>
             <div class="flex items-center gap-1.5">
+                <button onclick="toggleBrowserMode()" id="browser-mode-btn" class="px-2.5 py-1 text-xs font-bold bg-teal-600/90 hover:bg-teal-500 border border-teal-400/50 rounded-lg text-white transition flex items-center gap-1">
+                    <span>🌐</span>
+                    <span>وضع التصفح</span>
+                </button>
+                <button onclick="toggleVoice()" id="voice-btn" class="px-2.5 py-1 text-xs font-bold bg-rose-600/90 hover:bg-rose-500 border border-rose-400/50 rounded-lg text-white transition flex items-center gap-1">
+                    <span id="voice-icon">🎤</span>
+                    <span id="voice-label">إملاء صوتي</span>
+                </button>
                 <button onclick="toggleMode()" id="mode-btn" class="px-2.5 py-1 text-xs font-bold bg-indigo-600/80 hover:bg-indigo-500 border border-indigo-400/50 rounded-lg text-white transition">
                     وضع القلم
                 </button>
@@ -77,21 +82,32 @@
             </div>
         </div>
 
-        <!-- صندوق النص (المحرر المصغر) -->
-        <textarea id="output-text" placeholder="النص الذي تكتبه في الهواء سيظهر هنا..." class="w-full h-16 bg-slate-900/90 text-white border border-slate-700 focus:border-sky-500 rounded-xl p-2.5 text-base resize-none outline-none shadow-inner"></textarea>
+        <!-- صندوق النص -->
+        <textarea id="output-text" placeholder="تحدث بالصوت للكتابة السريعة أو استخدم إصبعك في الهواء..." class="w-full h-14 bg-slate-900/90 text-white border border-slate-700 focus:border-sky-500 rounded-xl p-2 text-sm resize-none outline-none shadow-inner"></textarea>
+
+        <!-- شريط البحث السريع -->
+        <div id="search-bar" class="hidden flex items-center gap-1.5">
+            <input id="search-input" type="text" placeholder="ابحث في جوجل بالصوت أو النص..." class="flex-1 bg-slate-900/90 text-white border border-teal-500/60 rounded-lg px-2.5 py-1 text-xs outline-none">
+            <button onclick="executeSearch()" class="px-3 py-1 bg-teal-600 hover:bg-teal-500 text-white rounded-lg text-xs font-bold">بحث</button>
+        </div>
+
+        <!-- شريط العبارات الذكية والاختصارات -->
+        <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5 text-[11px]" id="quick-phrases">
+            <button onclick="insertPhrase('السلام عليكم، ')" class="whitespace-nowrap px-2.5 py-1 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-full text-sky-300 transition">السلام عليكم</button>
+            <button onclick="insertPhrase('تم الاستلام بنجاح. ')" class="whitespace-nowrap px-2.5 py-1 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-full text-emerald-300 transition">تم الاستلام</button>
+            <button onclick="insertPhrase('شكراً لك. ')" class="whitespace-nowrap px-2.5 py-1 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-full text-amber-300 transition">شكراً لك</button>
+            <button onclick="insertPhrase(new Date().toLocaleDateString('ar-IQ') + ' ')" class="whitespace-nowrap px-2.5 py-1 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-full text-purple-300 transition">📅 تاريخ اليوم</button>
+        </div>
 
         <!-- أزرار الإجراءات السريعة -->
         <div class="grid grid-cols-3 gap-2">
             <button onclick="copyText()" class="py-1.5 px-2 bg-sky-600 hover:bg-sky-500 active:scale-95 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition shadow">
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
                 نسخ للـ Word
             </button>
             <button onclick="downloadDoc()" class="py-1.5 px-2 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition shadow">
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
                 حفظ Word
             </button>
             <button onclick="clearText()" class="py-1.5 px-2 bg-rose-600/80 hover:bg-rose-500 active:scale-95 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition shadow">
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
                 مسح
             </button>
         </div>
@@ -99,19 +115,28 @@
         <!-- لوحة الإعدادات القابلة للطي -->
         <div id="settings-panel" class="hidden pt-2 border-t border-slate-700/60 flex flex-col gap-2 text-xs text-slate-300">
             <div class="flex items-center justify-between gap-3">
-                <span class="whitespace-nowrap">ميلان الكيبورد (3D):</span>
-                <input type="range" id="tilt-slider" min="0" max="35" value="18" class="w-full">
-                <span id="tilt-val" class="w-8 text-center text-sky-400 font-bold">18%</span>
+                <span class="whitespace-nowrap font-bold text-emerald-300">طريقة النقر:</span>
+                <button onclick="toggleClickMode()" id="click-mode-btn" class="px-3 py-1 bg-emerald-700 hover:bg-emerald-600 rounded-md text-white font-bold">التركيز الذكي (Dwell - الأسهل)</button>
             </div>
             <div class="flex items-center justify-between gap-3">
-                <span class="whitespace-nowrap">حساسية القرصة (المسافة):</span>
+                <span class="whitespace-nowrap">زمن التركيز للنقر:</span>
+                <input type="range" id="dwell-slider" min="350" max="1200" step="50" value="650" class="w-full">
+                <span id="dwell-val" class="w-12 text-center text-sky-400 font-bold">0.65ث</span>
+            </div>
+            <div class="flex items-center justify-between gap-3">
+                <span class="whitespace-nowrap">ميلان الكيبورد (3D):</span>
+                <input type="range" id="tilt-slider" min="0" max="35" value="14" class="w-full">
+                <span id="tilt-val" class="w-8 text-center text-sky-400 font-bold">14%</span>
+            </div>
+            <div class="flex items-center justify-between gap-3">
+                <span class="whitespace-nowrap">حساسية القرصة:</span>
                 <input type="range" id="pinch-threshold" min="20" max="80" value="42" class="w-full">
                 <span id="pinch-val" class="w-6 text-center text-sky-400 font-bold">42</span>
             </div>
             <div class="flex items-center justify-between gap-3">
                 <span class="whitespace-nowrap">شفافية الكيبورد:</span>
-                <input type="range" id="opacity-slider" min="20" max="90" value="55" class="w-full">
-                <span id="opacity-val" class="w-8 text-center text-sky-400 font-bold">55%</span>
+                <input type="range" id="opacity-slider" min="25" max="90" value="60" class="w-full">
+                <span id="opacity-val" class="w-8 text-center text-sky-400 font-bold">60%</span>
             </div>
             <div class="flex items-center justify-between gap-3">
                 <span class="whitespace-nowrap">وضع الكاميرا:</span>
@@ -120,19 +145,46 @@
         </div>
     </header>
 
-    <!-- 2. منطقة الكاميرا والواقع المعزز (AR Canvas) -->
+    <!-- 2. منطقة الكاميرا والواقع المعزز -->
     <main class="relative flex-1 w-full overflow-hidden bg-black">
         <video id="video" playsinline></video>
         <canvas id="canvas"></canvas>
 
+        <!-- نافذة تجربة التصفح بالايماءات (تحاكي فيسبوك / الوصفات) -->
+        <div id="browser-feed" class="hidden absolute inset-x-3 top-14 bottom-4 z-10 overflow-y-auto rounded-2xl bg-slate-900/80 backdrop-blur-md border border-teal-400/30 p-3 flex flex-col gap-3 shadow-2xl">
+            <div class="text-center text-xs text-teal-300 font-bold pb-2 border-b border-slate-700">
+                ✋ حرّك يدك للأعلى أو الأسفل أمام الكاميرا لتمرير هذه الصفحة بدون لمس!
+            </div>
+            <div class="bg-slate-800/90 rounded-xl p-3 border border-slate-700">
+                <div class="text-sm font-bold text-sky-300 mb-1">🍲 وصفة سريعة #1: كبسة دجاج عراقية</div>
+                <p class="text-xs text-slate-300 leading-relaxed">سخّن الزيت وأضف البصل المفروم والبهارات الصحيحة (الهيل، القرفة، اللومي). أضف الدجاج واتركه يتحمر ثم أضف الأرز والماء الساخن حتى ينضج تماماً.</p>
+            </div>
+            <div class="bg-slate-800/90 rounded-xl p-3 border border-slate-700">
+                <div class="text-sm font-bold text-emerald-300 mb-1">📰 منشور تجريبي #2: أخبار التقنية</div>
+                <p class="text-xs text-slate-300 leading-relaxed">أصبحت تقنيات التحكم بدون لمس (Touchless UI) باستخدام الكاميرا والذكاء الاصطناعي المحلي من أسرع الاتجاهات نمواً في تطبيقات الهواتف الذكية والأجهزة المنزلية.</p>
+            </div>
+            <div class="bg-slate-800/90 rounded-xl p-3 border border-slate-700">
+                <div class="text-sm font-bold text-amber-300 mb-1">🍳 وصفة سريعة #3: مقبلات بابا غنوج</div>
+                <p class="text-xs text-slate-300 leading-relaxed">اشوِ الباذنجان جيداً، ثم قشّره واهرسه مع الطحينة وعصير الليمون والثوم والملح، وزينه بزيت الزيتون وحبات الرمان.</p>
+            </div>
+            <div class="bg-slate-800/90 rounded-xl p-3 border border-slate-700">
+                <div class="text-sm font-bold text-purple-300 mb-1">💡 منشور تجريبي #4: نصيحة للطبخ</div>
+                <p class="text-xs text-slate-300 leading-relaxed">يمكنك إبقاء يديك نظيفتين أثناء استخدام الهاتف في المطبخ عبر تثبيت الهاتف وتفعيل وضع التمرير بالإيماءات لتصفح الوصفات أو إيقاف الفيديو.</p>
+            </div>
+            <div class="bg-slate-800/90 rounded-xl p-3 border border-slate-700">
+                <div class="text-sm font-bold text-rose-300 mb-1">🚀 منشور تجريبي #5: نهاية الصفحة</div>
+                <p class="text-xs text-slate-300 leading-relaxed">أحسنت! تمكنت من تمرير الصفحة بالكامل بدون لمس الشاشة. يمكنك الآن تحريك يدك للاتجاه المعاكس للعودة للأعلى.</p>
+            </div>
+        </div>
+
         <!-- شريط الحالة العائم -->
-        <div id="status-badge" class="absolute top-3 right-3 z-20 bg-slate-900/75 backdrop-blur-md border border-white/10 text-slate-200 px-3 py-1.5 rounded-full text-xs font-medium flex items-center gap-2 shadow-lg">
+        <div id="status-badge" class="absolute top-3 right-3 z-20 bg-slate-900/80 backdrop-blur-md border border-white/10 text-slate-200 px-3 py-1.5 rounded-full text-xs font-medium flex items-center gap-2 shadow-lg">
             <span>جاري تشغيل الكاميرا الخلفية...</span>
         </div>
 
         <!-- إشعار (Toast) -->
         <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-sky-600 text-white px-5 py-2.5 rounded-full text-sm font-bold shadow-2xl opacity-0 pointer-events-none translate-y-4">
-            تم النسخ بنجاح!
+            تم التنفيذ!
         </div>
     </main>
 
@@ -146,24 +198,35 @@
         const settingsPanel = document.getElementById('settings-panel');
         const pinchSlider = document.getElementById('pinch-threshold');
         const opacitySlider = document.getElementById('opacity-slider');
+        const tiltSlider = document.getElementById('tilt-slider');
+        const dwellSlider = document.getElementById('dwell-slider');
 
-        let currentLang = 'en'; // 'en' أو 'ar'
-        let currentMode = 'keyboard'; // 'keyboard' أو 'draw'
-        let facingMode = 'environment'; // الكاميرا الخلفية افتراضياً
+        let currentLang = 'ar';
+        let currentMode = 'keyboard'; // 'keyboard' أو 'draw' أو 'browser'
+        let clickMode = 'dwell'; // 'dwell' (التركيز الذكي) أو 'pinch' (القرصة)
+        let lastGestureY = null;
+        let lastScrollTime = 0;
+        let facingMode = 'environment';
         let lastClickTime = 0;
-        const clickDelay = 400; // أسرع للاستجابة الفورية
+        const clickDelay = 450;
         let activeCameraInstance = null;
 
-        // متغيرات تنعيم الحركة (EMA Smoothing) لتقليل الاهتزاز
-        let smoothX = null, smoothY = null;
-        const smoothFactor = 0.55;
+        // متغيرات التركيز الذكي (Dwell Hover)
+        let dwellKey = null;
+        let dwellStartTime = 0;
 
-        // نقاط الرسم في الهواء (Air Pen)
+        // متغيرات تنعيم الحركة التكيّفي (Adaptive Velocity Smoothing)
+        let smoothX = null, smoothY = null;
+
+        // نقاط الرسم الهوائي
         let drawStrokes = [];
         let currentStroke = null;
-        const tiltSlider = document.getElementById('tilt-slider');
 
-        // تخطيط لوحة المفاتيح (إنجليزي وعربي)
+        // محرك الإملاء الصوتي (Web Speech API)
+        let recognition = null;
+        let isListening = false;
+
+        // تخطيط لوحة المفاتيح
         const keysEN = [
             ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"],
             ["A", "S", "D", "F", "G", "H", "J", "K", "L"],
@@ -177,27 +240,27 @@
             ["SPACE", "ENTER"]
         ];
 
-        // --- 2. محرك الصوت الميكانيكي (Web Audio API) ---
+        // --- 2. محرك الصوت الميكانيكي والاهتزاز ---
         const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
         function playKeyClickSound() {
-            if (audioCtx.state === 'suspended') audioCtx.resume();
-            const osc = audioCtx.createOscillator();
-            const gain = audioCtx.createGain();
-            osc.type = 'triangle';
-            osc.frequency.setValueAtTime(600, audioCtx.currentTime);
-            osc.frequency.exponentialRampToValueAtTime(120, audioCtx.currentTime + 0.04);
-            gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
-            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.04);
-            osc.connect(gain);
-            gain.connect(audioCtx.destination);
-            osc.start();
-            osc.stop(audioCtx.currentTime + 0.05);
-
-            // اهتزاز خفيف للهاتف إن كان مدعوماً
-            if (navigator.vibrate) navigator.vibrate(25);
+            try {
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(650, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(140, audioCtx.currentTime + 0.045);
+                gain.gain.setValueAtTime(0.28, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.045);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.05);
+                if (navigator.vibrate) navigator.vibrate(25);
+            } catch (e) {}
         }
 
-        // --- 3. وظائف الواجهة والأزرار ---
+        // --- 3. وظائف الواجهة والإملاء الصوتي ---
         function showToast(msg) {
             const toast = document.getElementById('toast');
             toast.innerText = msg;
@@ -207,14 +270,111 @@
             }, 2200);
         }
 
+        function insertPhrase(text) {
+            outputText.value += text;
+            outputText.scrollTop = outputText.scrollHeight;
+            playKeyClickSound();
+        }
+
         function toggleSettings() {
             settingsPanel.classList.toggle('hidden');
+        }
+
+        function toggleBrowserMode() {
+            const feed = document.getElementById('browser-feed');
+            const searchBar = document.getElementById('search-bar');
+            const btn = document.getElementById('browser-mode-btn');
+            if (currentMode !== 'browser') {
+                currentMode = 'browser';
+                feed.classList.remove('hidden');
+                searchBar.classList.remove('hidden');
+                btn.classList.replace('bg-teal-600/90', 'bg-emerald-500');
+                showToast('وضع التصفح مفعل: حرّك يدك للأعلى/الأسفل للتمرير');
+            } else {
+                currentMode = 'keyboard';
+                feed.classList.add('hidden');
+                searchBar.classList.add('hidden');
+                btn.classList.replace('bg-emerald-500', 'bg-teal-600/90');
+                showToast('تم العودة إلى وضع الكيبورد الهوائي');
+            }
+        }
+
+        function executeSearch() {
+            const q = (document.getElementById('search-input').value || outputText.value).trim();
+            if (!q) {
+                showToast('اكتب أو انطق كلمة للبحث أولاً');
+                return;
+            }
+            window.open('https://www.google.com/search?q=' + encodeURIComponent(q), '_blank');
+        }
+
+        function toggleClickMode() {
+            clickMode = (clickMode === 'dwell') ? 'pinch' : 'dwell';
+            dwellKey = null;
+            const btn = document.getElementById('click-mode-btn');
+            if (clickMode === 'dwell') {
+                btn.innerText = 'التركيز الذكي (Dwell - الأسهل)';
+                btn.classList.replace('bg-sky-700', 'bg-emerald-700');
+                showToast('وضع التركيز: ثبّت إصبعك فوق الحرف ليُكتب تلقائياً');
+            } else {
+                btn.innerText = 'القرصة الهوائية (Pinch)';
+                btn.classList.replace('bg-emerald-700', 'bg-sky-700');
+                showToast('وضع القرصة: قرّب السبابة من الإبهام للكتابة');
+            }
         }
 
         function toggleLanguage() {
             currentLang = (currentLang === 'en') ? 'ar' : 'en';
             outputText.dir = (currentLang === 'ar') ? 'rtl' : 'ltr';
+            if (recognition) recognition.lang = (currentLang === 'ar') ? 'ar-SA' : 'en-US';
             showToast(currentLang === 'ar' ? 'تم التحويل إلى العربية' : 'Switched to English');
+        }
+
+        function toggleVoice() {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SpeechRecognition) {
+                showToast('متصفحك لا يدعم الإملاء الصوتي');
+                return;
+            }
+            if (!recognition) {
+                recognition = new SpeechRecognition();
+                recognition.continuous = true;
+                recognition.interimResults = false;
+                recognition.onresult = (event) => {
+                    for (let i = event.resultIndex; i < event.results.length; i++) {
+                        if (event.results[i].isFinal) {
+                            outputText.value += event.results[i][0].transcript + " ";
+                            outputText.scrollTop = outputText.scrollHeight;
+                        }
+                    }
+                };
+                recognition.onend = () => {
+                    if (isListening) {
+                        try { recognition.start(); } catch (e) {}
+                    }
+                };
+            }
+
+            const btn = document.getElementById('voice-btn');
+            const label = document.getElementById('voice-label');
+            if (!isListening) {
+                recognition.lang = (currentLang === 'ar') ? 'ar-SA' : 'en-US';
+                try {
+                    recognition.start();
+                    isListening = true;
+                    label.innerText = 'جاري الاستماع...';
+                    btn.classList.add('animate-pulse', 'bg-emerald-600');
+                    btn.classList.remove('bg-rose-600/90');
+                    showToast('تحدث الآن للكتابة السريعة!');
+                } catch (e) {}
+            } else {
+                isListening = false;
+                recognition.stop();
+                label.innerText = 'إملاء صوتي';
+                btn.classList.remove('animate-pulse', 'bg-emerald-600');
+                btn.classList.add('bg-rose-600/90');
+                showToast('تم إيقاف الإملاء الصوتي');
+            }
         }
 
         function toggleMode() {
@@ -282,7 +442,11 @@
         tiltSlider.addEventListener('input', (e) => {
             document.getElementById('tilt-val').innerText = e.target.value + '%';
         });
-        // --- 4. حساب ورسم لوحة المفاتيح بمنظور ثلاثي الأبعاد (3D Desk Perspective) ---
+        dwellSlider.addEventListener('input', (e) => {
+            document.getElementById('dwell-val').innerText = (parseInt(e.target.value) / 1000).toFixed(2) + 'ث';
+        });
+
+        // --- 4. حساب ورسم لوحة المفاتيح ---
         function getButtons(width, height) {
             const keys = (currentLang === 'ar') ? keysAR : keysEN;
             let buttons = [];
@@ -290,11 +454,10 @@
             const startY = height * 0.42;
             const totalHeight = height * 0.52;
             const rowHeight = totalHeight / rows;
-            const tilt = parseInt(tiltSlider.value) / 100; // نسبة الميلان لإعطاء إيحاء الطاولة
+            const tilt = parseInt(tiltSlider.value) / 100;
 
             keys.forEach((row, rIndex) => {
                 const cols = row.length;
-                // حساب نسبة التضييق للصفوف العلوية (الأبعد عن الكاميرا) لتبدو على الأرض
                 const progress = rIndex / Math.max(1, rows - 1);
                 const rowScale = 1 - tilt * (1 - progress);
                 const rowWidth = width * 0.94 * rowScale;
@@ -314,7 +477,7 @@
             return buttons;
         }
 
-        function drawKeyboard(ctx, buttons, activeKey, clickedKey) {
+        function drawKeyboard(ctx, buttons, activeKey, clickedKey, dwellProgress) {
             const alpha = parseInt(opacitySlider.value) / 100;
             buttons.forEach(btn => {
                 const radius = 10;
@@ -326,13 +489,19 @@
                 }
 
                 if (clickedKey === btn.text) {
-                    ctx.fillStyle = `rgba(255, 255, 255, 0.9)`;
+                    ctx.fillStyle = `rgba(255, 255, 255, 0.95)`;
                 } else if (activeKey === btn.text) {
                     ctx.fillStyle = `rgba(16, 185, 129, ${Math.min(0.9, alpha + 0.25)})`;
                 } else {
                     ctx.fillStyle = `rgba(15, 23, 42, ${alpha})`;
                 }
                 ctx.fill();
+
+                // رسم شريط تقدم التركيز الذكي داخل الزر
+                if (activeKey === btn.text && clickMode === 'dwell' && dwellProgress > 0) {
+                    ctx.fillStyle = `rgba(56, 189, 248, 0.45)`;
+                    ctx.fillRect(btn.x + 2, btn.y + btn.h - 6, (btn.w - 4) * dwellProgress, 4);
+                }
 
                 ctx.strokeStyle = activeKey === btn.text ? '#34d399' : 'rgba(255, 255, 255, 0.35)';
                 ctx.lineWidth = activeKey === btn.text ? 2.5 : 1.5;
@@ -345,6 +514,15 @@
                 const label = btn.text === 'SPACE' ? 'مسافة (SPACE)' : (btn.text === 'ENTER' ? 'إدخال ↵' : btn.text);
                 ctx.fillText(label, btn.x + btn.w / 2, btn.y + btn.h / 2);
             });
+        }
+
+        function triggerKey(key) {
+            playKeyClickSound();
+            if (key === "SPACE") outputText.value += " ";
+            else if (key === "ENTER") outputText.value += "\n";
+            else if (key === "⌫") outputText.value = outputText.value.slice(0, -1);
+            else outputText.value += key;
+            outputText.scrollTop = outputText.scrollHeight;
         }
 
         // --- 5. معالجة إطارات الكاميرا وتتبع اليد ---
@@ -367,53 +545,35 @@
 
             const buttons = getButtons(w, h);
             const threshold = parseInt(pinchSlider.value);
+            const dwellDuration = parseInt(dwellSlider.value);
             let hoveredKey = null;
             let clickedKey = null;
+            let dwellProgress = 0;
 
             if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
-                statusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span><span>تم رصد اليد - قرّب السبابة من الإبهام</span>`;
+                const modeHint = clickMode === 'dwell' ? 'ثبّت إصبعك فوق الحرف' : 'قرّب السبابة من الإبهام';
+                statusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span><span>تم رصد اليد - ${modeHint}</span>`;
                 const lm = results.multiHandLandmarks[0];
 
-                // إحداثيات السبابة (8) والإبهام (4) مع مرشح التنعيم (Smoothing)
                 const rawIx = (isMirror ? (1 - lm[8].x) : lm[8].x) * w;
                 const rawIy = lm[8].y * h;
+
+                // فلتر تنعيم تكيّفي (Adaptive Velocity Smoothing)
                 if (smoothX === null) {
                     smoothX = rawIx;
-                    smoothY = rawIy;
-                } else {
-                    smoothX = smoothX + (rawIx - smoothX) * smoothFactor;
-                    smoothY = smoothY + (rawIy - smoothY) * smoothFactor;
-                }
-                const ix = smoothX;
-                const iy = smoothY;
-                const tx = (isMirror ? (1 - lm[4].x) : lm[4].x) * w;
-                const ty = lm[4].y * h;
-
-                // رسم خط خفيف بين السبابة والإبهام
-                const distance = Math.hypot(tx - ix, ty - iy);
-                const pinchRatio = Math.max(0, Math.min(1, 1 - (distance - threshold) / 80));
-
-                canvasCtx.beginPath();
-                canvasCtx.moveTo(ix, iy);
-                canvasCtx.lineTo(tx, ty);
-                canvasCtx.strokeStyle = distance < threshold ? "#34d399" : "rgba(56, 189, 248, 0.7)";
-                canvasCtx.lineWidth = 2 + pinchRatio * 3;
-                canvasCtx.stroke();
-
-                // رسم مؤشر السبابة مع حلقة التقدم
-                canvasCtx.beginPath();
-                canvasCtx.arc(ix, iy, 12, 0, 2 * Math.PI);
-                canvasCtx.fillStyle = distance < threshold ? "#10b981" : "#38bdf8";
-                canvasCtx.fill();
-
-                canvasCtx.beginPath();
-                canvasCtx.arc(ix, iy, 22 - (pinchRatio * 8), 0, 2 * Math.PI);
-                canvasCtx.strokeStyle = "rgba(255, 255, 255, 0.8)";
-                canvasCtx.lineWidth = 2;
-                canvasCtx.stroke();
-
-                if (currentMode === 'draw') {
-                    // وضع الرسم / الكتابة بالخط اليدوي في الهواء
+                if (currentMode === 'browser') {
+                    const feed = document.getElementById('browser-feed');
+                    const now = Date.now();
+                    if (lastGestureY !== null) {
+                        const deltaY = iy - lastGestureY;
+                        if (Math.abs(deltaY) > 10 && now - lastScrollTime > 30) {
+                            feed.scrollBy({ top: deltaY * -3.5, behavior: 'auto' });
+                            lastScrollTime = now;
+                        }
+                    }
+                    lastGestureY = iy;
+                } else if (currentMode === 'draw') {
+                    lastGestureY = null;
                     if (distance < threshold) {
                         if (!currentStroke) {
                             currentStroke = [];
@@ -424,36 +584,71 @@
                         currentStroke = null;
                     }
                 } else {
-                    // فحص التصادم مع الأزرار
+                    lastGestureY = null;
+                    const now = Date.now();
                     buttons.forEach(btn => {
                         if (ix > btn.x && ix < btn.x + btn.w && iy > btn.y && iy < btn.y + btn.h) {
                             hoveredKey = btn.text;
-                            const now = Date.now();
-                            if (distance < threshold && (now - lastClickTime > clickDelay)) {
-                                lastClickTime = now;
-                                clickedKey = btn.text;
-                                playKeyClickSound();
 
-                                if (btn.text === "SPACE") outputText.value += " ";
-                                else if (btn.text === "ENTER") outputText.value += "\n";
-                                else if (btn.text === "⌫") outputText.value = outputText.value.slice(0, -1);
-                                else outputText.value += btn.text;
-
-                                // تمرير صندوق النص للأسفل تلقائياً
-                                outputText.scrollTop = outputText.scrollHeight;
+                            if (clickMode === 'dwell') {
+                                if (dwellKey !== btn.text) {
+                                    dwellKey = btn.text;
+                                    dwellStartTime = now;
+                                } else {
+                                    const elapsed = now - dwellStartTime;
+                                    dwellProgress = Math.min(1, elapsed / dwellDuration);
+                                    if (elapsed >= dwellDuration && (now - lastClickTime > clickDelay)) {
+                                        lastClickTime = now;
+                                        dwellStartTime = now;
+                                        clickedKey = btn.text;
+                                        triggerKey(btn.text);
+                                    }
+                                }
+                            } else {
+                                if (distance < threshold && (now - lastClickTime > clickDelay)) {
+                                    lastClickTime = now;
+                                    clickedKey = btn.text;
+                                    triggerKey(btn.text);
+                                }
                             }
                         }
                     });
+
+                    if (!hoveredKey) {
+                        dwellKey = null;
+                        dwellProgress = 0;
+                    }
+                }
+
+                // رسم المؤشر الدائري مع حلقة تقدم التركيز الذكي
+                canvasCtx.beginPath();
+                canvasCtx.arc(ix, iy, 10, 0, 2 * Math.PI);
+                canvasCtx.fillStyle = clickedKey ? "#10b981" : "#38bdf8";
+                canvasCtx.fill();
+
+                if (clickMode === 'dwell' && dwellProgress > 0) {
+                    canvasCtx.beginPath();
+                    canvasCtx.arc(ix, iy, 22, -Math.PI / 2, (-Math.PI / 2) + (dwellProgress * 2 * Math.PI));
+                    canvasCtx.strokeStyle = "#34d399";
+                    canvasCtx.lineWidth = 4;
+                    canvasCtx.stroke();
+                } else {
+                    canvasCtx.beginPath();
+                    canvasCtx.arc(ix, iy, 20, 0, 2 * Math.PI);
+                    canvasCtx.strokeStyle = "rgba(255, 255, 255, 0.7)";
+                    canvasCtx.lineWidth = 2;
+                    canvasCtx.stroke();
                 }
             } else {
                 smoothX = null;
                 smoothY = null;
+                lastGestureY = null;
+                dwellKey = null;
                 currentStroke = null;
                 statusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400"></span><span>ضع يدك تحت الكاميرا على الطاولة</span>`;
             }
 
             if (currentMode === 'draw') {
-                // رسم الخطوط الهوائية المتوهجة
                 canvasCtx.strokeStyle = "#38bdf8";
                 canvasCtx.lineWidth = 5;
                 canvasCtx.lineCap = "round";
@@ -467,8 +662,8 @@
                     }
                     canvasCtx.stroke();
                 });
-            } else {
-                drawKeyboard(canvasCtx, buttons, hoveredKey, clickedKey);
+            } else if (currentMode === 'keyboard') {
+                drawKeyboard(canvasCtx, buttons, hoveredKey, clickedKey, dwellProgress);
             }
         }
 
@@ -478,7 +673,7 @@
         });
         hands.setOptions({
             maxNumHands: 1,
-            modelComplexity: 0, // سرعة استجابة فائقة للهواتف
+            modelComplexity: 0,
             minDetectionConfidence: 0.6,
             minTrackingConfidence: 0.6
         });
